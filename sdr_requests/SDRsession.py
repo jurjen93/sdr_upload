@@ -200,6 +200,65 @@ class UploadRecord:
 
             print(f"Finished: {file_key}")
 
+    def set_access(self, record_id, record_access=None, files_access=None,
+                   publish=True, dry_run=False):
+        """
+        Change the visibility of a record and/or its files ("public" or "restricted").
+        """
+        record = self.get_record(record_id)
+        current = record.get("access", {})
+        print(f"Record {record_id}: record={current.get('record')}, files={current.get('files')}")
+
+        wanted = dict(current)
+        if record_access is not None:
+            wanted["record"] = record_access
+        if files_access is not None:
+            wanted["files"] = files_access
+
+        if wanted.get("record") == current.get("record") and wanted.get("files") == current.get("files"):
+            print("  Nothing to change.")
+            return False
+
+        print(f"  -> record={wanted.get('record')}, files={wanted.get('files')}")
+        if dry_run:
+            print("  Dry run, not changing anything.")
+            return False
+
+        is_published = record.get("is_published", False)
+        if is_published:
+            print("  Record is published. Opening an edit-draft...")
+            draft = self.edit_published_record(record_id)
+        else:
+            r = requests.get(
+                f"{self.BASE_URL}/api/records/{record_id}/draft",
+                headers=self.headers,
+                verify=False
+            )
+            r.raise_for_status()
+            draft = r.json()
+
+        draft_access = dict(draft.get("access", {}))
+        draft_access["record"] = wanted["record"]
+        draft_access["files"] = wanted["files"]
+
+        payload = {
+            "metadata": draft["metadata"],
+            "access": draft_access,
+            "custom_fields": draft.get("custom_fields", {}),
+            "files": {"enabled": draft["files"]["enabled"]},
+        }
+        if draft.get("pids"):
+            payload["pids"] = draft["pids"]
+
+        self.update_metadata(record_id, payload)
+        print("  Access updated on draft.")
+
+        if is_published or publish:
+            self.publish_record(record_id)
+        else:
+            print("  Draft not published (use --publish to publish it).")
+        return True
+
     def publish_record(self, record_id):
         """
         Publish the draft record to make it public and permanent.
