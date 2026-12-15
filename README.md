@@ -1,1 +1,1 @@
-Repository to upload data to the SURF Data Repository
+Repository to upload LOFAR high-resolution facet data to the SURF Data Repository.
